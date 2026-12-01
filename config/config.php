@@ -5,33 +5,35 @@
  */
 
 // Fungsi untuk membaca file .env secara native tanpa dependency composer
-function loadEnv($filePath) {
-    if (!file_exists($filePath)) {
-        return;
-    }
-
-    $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    foreach ($lines as $line) {
-        $line = trim($line);
-        // Lewati komentar
-        if (strpos($line, '#') === 0 || empty($line)) {
-            continue;
+if (!function_exists('loadEnv')) {
+    function loadEnv($filePath) {
+        if (!file_exists($filePath)) {
+            return;
         }
 
-        // Pisahkan key dan value
-        if (strpos($line, '=') !== false) {
-            list($key, $value) = explode('=', $line, 2);
-            $key = trim($key);
-            $value = trim($value);
+        $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        foreach ($lines as $line) {
+            $line = trim($line);
+            // Lewati komentar
+            if (strpos($line, '#') === 0 || empty($line)) {
+                continue;
+            }
 
-            // Bersihkan kutip jika ada
-            $value = trim($value, '"\'');
+            // Pisahkan key dan value
+            if (strpos($line, '=') !== false) {
+                list($key, $value) = explode('=', $line, 2);
+                $key = trim($key);
+                $value = trim($value);
 
-            // Simpan ke environment jika belum ada
-            if (!array_key_exists($key, $_SERVER) && !array_key_exists($key, $_ENV)) {
-                putenv("$key=$value");
-                $_ENV[$key] = $value;
-                $_SERVER[$key] = $value;
+                // Bersihkan kutip jika ada
+                $value = trim($value, '"\'');
+
+                // Simpan ke environment jika belum ada
+                if (!array_key_exists($key, $_SERVER) && !array_key_exists($key, $_ENV)) {
+                    putenv("$key=$value");
+                    $_ENV[$key] = $value;
+                    $_SERVER[$key] = $value;
+                }
             }
         }
     }
@@ -42,12 +44,14 @@ $envPath = dirname(__DIR__) . '/.env';
 loadEnv($envPath);
 
 // Helper function untuk mengambil nilai env dengan nilai default
-function env($key, $default = null) {
-    $val = getenv($key);
-    if ($val === false) {
-        $val = $_ENV[$key] ?? $_SERVER[$key] ?? $default;
+if (!function_exists('env')) {
+    function env($key, $default = null) {
+        $val = getenv($key);
+        if ($val === false) {
+            $val = $_ENV[$key] ?? $_SERVER[$key] ?? $default;
+        }
+        return $val;
     }
-    return $val;
 }
 
 // Parse daftar model Gemini (fallback berurutan)

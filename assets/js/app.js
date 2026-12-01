@@ -77,6 +77,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnNewChat        = document.getElementById('btnNewChat');
     const btnLogout         = document.getElementById('btnLogout');
 
+    // RAG DOM Elements
+    const btnOpenRagModal     = document.getElementById('btnOpenRagModal');
+    const btnAttachPdf        = document.getElementById('btnAttachPdf');
+    const ragModalOverlay     = document.getElementById('ragModalOverlay');
+    const btnCloseRagModal    = document.getElementById('btnCloseRagModal');
+    const btnCloseRagModalBtn = document.getElementById('btnCloseRagModalBtn');
+    const ragModalCurrentMode = document.getElementById('ragModalCurrentMode');
+    const ragDropzone         = document.getElementById('ragDropzone');
+    const ragFileInput        = document.getElementById('ragFileInput');
+    const ragProgressWrap     = document.getElementById('ragProgressWrap');
+    const ragProgressFill     = document.getElementById('ragProgressFill');
+    const ragProgressText     = document.getElementById('ragProgressText');
+    const ragDocList          = document.getElementById('ragDocList');
+    const ragDocCounter       = document.getElementById('ragDocCounter');
+    const ragDocCount         = document.getElementById('ragDocCount');
+
     // ================================================================
     //  Auto Resize Textarea
     // ================================================================
@@ -113,7 +129,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const config = modeConfig[currentMode];
         currentModeTag.textContent   = config.title;
         messageInput.placeholder     = config.placeholder;
+        if (ragModalCurrentMode) {
+            ragModalCurrentMode.textContent = config.title;
+        }
         if (chatHistory.length === 0) renderWelcomeScreen();
+        loadRagDocuments();
     }
 
     // ================================================================
@@ -344,7 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     currentSession = data.session_id;
                 }
 
-                appendMessage('assistant', data.reply, data.usage, data.model);
+                appendMessage('assistant', data.reply, data.usage, data.model, data.rag);
                 chatHistory.push({ role: 'assistant', content: data.reply });
 
                 // Refresh history sidebar
@@ -397,7 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ================================================================
     //  Append Message ke UI
     // ================================================================
-    function appendMessage(role, content, usage = null, modelUsed = null) {
+    function appendMessage(role, content, usage = null, modelUsed = null, rag = null) {
         const row = document.createElement('div');
         row.className = `message-row ${role}`;
 
@@ -418,6 +438,30 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         bubbleWrap.appendChild(bubble);
+
+        // Tampilkan sitasi dokumen referensi jika RAG aktif digunakan
+        if (role === 'assistant' && rag && rag.used && Array.isArray(rag.sources) && rag.sources.length > 0) {
+            const citationBox = document.createElement('div');
+            citationBox.className = 'rag-citation-box';
+            
+            const citationTitle = document.createElement('div');
+            citationTitle.className = 'rag-citation-title';
+            citationTitle.innerHTML = `<span>📚</span> <span>Dijawab dengan referensi dokumen (RAG):</span>`;
+            citationBox.appendChild(citationTitle);
+
+            const sourcesWrap = document.createElement('div');
+            sourcesWrap.className = 'rag-citation-sources';
+            rag.sources.forEach(src => {
+                const item = document.createElement('span');
+                item.className = 'rag-citation-item';
+                const chunkNote = src.chunk_count && src.chunk_count > 1 ? ` · ${src.chunk_count} bagian relevan` : '';
+                item.title = `Tingkat relevansi: ${src.score}${chunkNote}`;
+                item.innerHTML = `📄 <strong>${escapeHTML(src.filename)}</strong> <span class="badge-score">(${escapeHTML(src.score)}${chunkNote})</span>`;
+                sourcesWrap.appendChild(item);
+            });
+            citationBox.appendChild(sourcesWrap);
+            bubbleWrap.appendChild(citationBox);
+        }
 
         // Tampilkan token usage
         if (role === 'assistant' && usage && (usage.prompt_tokens || usage.completion_tokens)) {
@@ -522,18 +566,31 @@ document.addEventListener('DOMContentLoaded', () => {
         html = html.replace(/^## (.*$)/gim,  '<h3 style="margin: 12px 0 6px; color:#34d399;">$1</h3>');
         html = html.replace(/^# (.*$)/gim,   '<h2 style="margin: 14px 0 8px; color:#f8fafc;">$1</h2>');
 
+        // Blockquotes: > quote
+        html = html.replace(/^>\s+(.*$)/gim, '<blockquote>$1</blockquote>');
+
+        // Safe HTML tags yang sering dihasilkan LLM di dalam tabel/list (seperti <br> dan <hr>)
+        html = html.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+        html = html.replace(/&lt;hr\s*\/?&gt;/gi, '<hr>');
+
         // Markdown Table
         html = html.replace(/((?:\|[^\n]+\|\r?\n)+)/g, (match) => {
             const rows = match.trim().split('\n');
             if (rows.length < 2) return match;
-            let tableHtml = '<table>';
+            let tableHtml = '<div class="table-responsive"><table>';
             rows.forEach((row, idx) => {
                 const cols = row.split('|').filter((_, cIdx, arr) => cIdx > 0 && cIdx < arr.length - 1);
                 if (row.includes('---')) return;
                 const tag = idx === 0 ? 'th' : 'td';
-                tableHtml += '<tr>' + cols.map(c => `<${tag}>${c.trim()}</${tag}>`).join('') + '</tr>';
+                tableHtml += '<tr>' + cols.map(c => {
+                    let cell = c.trim();
+                    // Jika di dalam cell ada tanda bullet/list "- ", rapikan tampilannya
+                    cell = cell.replace(/(?:^|<br>)\s*[-*•]\s+/g, '<br>• ');
+                    if (cell.startsWith('<br>')) cell = cell.substring(4);
+                    return `<${tag}>${cell}</${tag}>`;
+                }).join('') + '</tr>';
             });
-            tableHtml += '</table>';
+            tableHtml += '</table></div>';
             return tableHtml;
         });
 
@@ -552,8 +609,212 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ================================================================
+    //  RAG (Knowledge Base PDF) — Frontend Logic
+    // ================================================================
+
+    // Buka Modal RAG
+    function openRagModal() {
+        if (!ragModalOverlay) return;
+        if (ragModalCurrentMode) {
+            ragModalCurrentMode.textContent = modeConfig[currentMode]?.title || currentMode;
+        }
+        ragModalOverlay.classList.add('open');
+        loadRagDocuments();
+    }
+
+    // Tutup Modal RAG
+    function closeRagModal() {
+        if (!ragModalOverlay) return;
+        ragModalOverlay.classList.remove('open');
+        if (ragProgressWrap) ragProgressWrap.style.display = 'none';
+    }
+
+    if (btnOpenRagModal) btnOpenRagModal.addEventListener('click', openRagModal);
+    if (btnAttachPdf) btnAttachPdf.addEventListener('click', openRagModal);
+    if (btnCloseRagModal) btnCloseRagModal.addEventListener('click', closeRagModal);
+    if (btnCloseRagModalBtn) btnCloseRagModalBtn.addEventListener('click', closeRagModal);
+
+    if (ragModalOverlay) {
+        ragModalOverlay.addEventListener('click', (e) => {
+            if (e.target === ragModalOverlay) closeRagModal();
+        });
+    }
+
+    // File Input & Drag and Drop
+    if (ragDropzone && ragFileInput) {
+        ragDropzone.addEventListener('click', () => ragFileInput.click());
+
+        ragFileInput.addEventListener('change', () => {
+            if (ragFileInput.files && ragFileInput.files[0]) {
+                uploadPdfFile(ragFileInput.files[0]);
+                ragFileInput.value = '';
+            }
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            ragDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                ragDropzone.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            ragDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                ragDropzone.classList.remove('dragover');
+            });
+        });
+
+        ragDropzone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            if (dt && dt.files && dt.files[0]) {
+                const file = dt.files[0];
+                if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                    uploadPdfFile(file);
+                } else {
+                    showToast('⚠️ Hanya file PDF yang diperbolehkan.');
+                }
+            }
+        });
+    }
+
+    // Upload & Embed PDF ke Server
+    async function uploadPdfFile(file) {
+        if (!file) return;
+
+        if (file.size > 10 * 1024 * 1024) {
+            showToast('⚠️ Ukuran file maksimal 10 MB.');
+            return;
+        }
+
+        if (ragProgressWrap) {
+            ragProgressWrap.style.display = 'block';
+            ragProgressText.textContent = `Mengekstrak teks & embedding "${file.name}" via Gemini...`;
+        }
+
+        const formData = new FormData();
+        formData.append('pdf_file', file);
+        formData.append('mode', currentMode);
+
+        try {
+            const res = await fetch('api/rag_upload.php', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await res.json();
+
+            if (data.status === 'success') {
+                if (ragProgressText) {
+                    ragProgressText.textContent = `✓ Selesai! ${data.chunks} bagian telah di-embed.`;
+                }
+                setTimeout(() => {
+                    if (ragProgressWrap) ragProgressWrap.style.display = 'none';
+                }, 2000);
+
+                await loadRagDocuments();
+            } else {
+                if (ragProgressWrap) ragProgressWrap.style.display = 'none';
+                showToast('⚠️ ' + (data.message || 'Gagal memproses PDF.'));
+            }
+        } catch (err) {
+            if (ragProgressWrap) ragProgressWrap.style.display = 'none';
+            showToast('❌ Gagal upload PDF. Periksa koneksi.');
+        }
+    }
+
+    // Ambil daftar dokumen PDF terdaftar
+    async function loadRagDocuments() {
+        try {
+            const res = await fetch(`api/rag_documents.php?mode=${encodeURIComponent(currentMode)}`);
+            const data = await res.json();
+
+            if (data.status === 'success') {
+                renderRagDocumentList(data.documents || []);
+            }
+        } catch (err) {
+            // Fail silently jika belum ada DB
+        }
+    }
+
+    // Render daftar dokumen di modal dan update counter di sidebar
+    function renderRagDocumentList(docs) {
+        const count = docs.length;
+
+        // Update sidebar badge
+        if (ragDocCount) {
+            ragDocCount.textContent = `${count} dokumen aktif`;
+        }
+        if (ragDocCounter) {
+            ragDocCounter.textContent = `${count} file`;
+        }
+
+        if (!ragDocList) return;
+
+        if (count === 0) {
+            ragDocList.innerHTML = `<div class="rag-doc-empty">Belum ada dokumen PDF terdaftar untuk mode ${escapeHTML(modeConfig[currentMode]?.title || currentMode)}. Upload PDF di atas untuk mulai RAG!</div>`;
+            return;
+        }
+
+        ragDocList.innerHTML = '';
+        docs.forEach(doc => {
+            const item = document.createElement('div');
+            item.className = 'rag-doc-item';
+            const date = formatRelativeTime(doc.created_at);
+
+            item.innerHTML = `
+                <div class="rag-doc-info">
+                    <span class="rag-doc-file-icon">📄</span>
+                    <div class="rag-doc-details">
+                        <div class="rag-doc-name" title="${escapeHTML(doc.filename)}">${escapeHTML(doc.filename)}</div>
+                        <div class="rag-doc-meta">
+                            <span>${doc.total_chunks} chunk</span>
+                            <span>•</span>
+                            <span>${date}</span>
+                            <span>•</span>
+                            <span style="color:${doc.status === 'ready' ? 'var(--accent-emerald-light)' : 'var(--accent-amber)'}">${doc.status === 'ready' ? 'Siap' : doc.status}</span>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="rag-doc-del-btn" data-doc-id="${doc.id}" title="Hapus dokumen ini">&times;</button>
+            `;
+
+            const delBtn = item.querySelector('.rag-doc-del-btn');
+            delBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (!confirm(`Hapus dokumen referensi "${doc.filename}"?`)) return;
+                await deleteRagDocument(doc.id);
+            });
+
+            ragDocList.appendChild(item);
+        });
+    }
+
+    // Hapus dokumen referensi
+    async function deleteRagDocument(docId) {
+        try {
+            const res = await fetch('api/rag_documents.php', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ document_id: docId })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                await loadRagDocuments();
+            } else {
+                showToast('⚠️ ' + (data.message || 'Gagal menghapus dokumen.'));
+            }
+        } catch (err) {
+            showToast('❌ Gagal menghubungi server.');
+        }
+    }
+
+    // ================================================================
     //  Init
     // ================================================================
     renderWelcomeScreen();
     loadHistory();
+    loadRagDocuments();
 });

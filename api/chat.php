@@ -20,10 +20,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-// Muat file konfigurasi, database & system prompt
+// Muat file konfigurasi, database, system prompt & RAG helper
 $config = require dirname(__DIR__) . '/config/config.php';
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/config/prompts.php';
+require_once dirname(__DIR__) . '/config/rag.php';
 
 // Guard: hanya user yang sudah login
 if (empty($_SESSION['user_id'])) {
@@ -113,6 +114,29 @@ if (empty($sess['title'])) {
 
 // Ambil system prompt berdasarkan mode yang dipilih
 $systemPrompt = getSystemPrompt($mode);
+
+// ---- RAG: Cari konteks relevan dari dokumen PDF yang di-upload ----
+// Langkah:
+//  1. Embed pertanyaan user menggunakan Gemini Embedding API
+//  2. Hitung cosine similarity dengan semua chunk di database
+//  3. Ambil top-4 chunk paling relevan
+//  4. Sisipkan sebagai konteks tambahan di system prompt
+$ragContext = '';
+try {
+    $queryEmbedding = getEmbedding($userMessage, $apiKey);
+    $db_rag         = getDB(); // Pakai koneksi DB yang sama
+    $topChunks      = retrieveChunks($db_rag, $mode, $queryEmbedding, topK: 4, threshold: 0.55);
+    $ragContext     = buildRagContext($topChunks);
+} catch (Throwable $ragErr) {
+    // RAG gagal (misal: tidak ada dokumen, error API) → tetap lanjut tanpa RAG
+    // Tidak memblokir alur chat utama
+    $ragContext = '';
+}
+
+// Gabungkan system prompt dengan konteks RAG (jika ada)
+if (!empty($ragContext)) {
+    $systemPrompt .= $ragContext;
+}
 
 // Bangun struktur contents untuk Gemini API
 $contents = [];
@@ -241,6 +265,25 @@ $stmt->execute([$sessionId, $replyContent, $successfulModel, $promptTokens, $com
 // Update updated_at sesi
 $db->prepare('UPDATE chat_sessions SET updated_at = NOW() WHERE id = ?')->execute([$sessionId]);
 
+// Kelompokkan sumber referensi berdasarkan nama file agar tidak berulang
+$groupedSources = [];
+foreach ($topChunks ?? [] as $chunk) {
+    $fn = $chunk['filename'] ?? 'PDF Referensi';
+    $sc = round(($chunk['score'] ?? 0) * 100, 1);
+    if (!isset($groupedSources[$fn])) {
+        $groupedSources[$fn] = [
+            'filename'    => $fn,
+            'max_score'   => $sc,
+            'chunk_count' => 1,
+        ];
+    } else {
+        $groupedSources[$fn]['chunk_count']++;
+        if ($sc > $groupedSources[$fn]['max_score']) {
+            $groupedSources[$fn]['max_score'] = $sc;
+        }
+    }
+}
+
 echo json_encode([
     'status'     => 'success',
     'reply'      => $replyContent,
@@ -251,5 +294,16 @@ echo json_encode([
     ],
     'mode'       => $mode,
     'model'      => $successfulModel,
-    'session_id' => $sessionId
+    'session_id' => $sessionId,
+    'rag'        => [
+        'used'    => !empty($topChunks),
+        'count'   => count($topChunks ?? []),
+        'sources' => array_values(array_map(function($s) {
+            return [
+                'filename'    => $s['filename'],
+                'score'       => $s['max_score'] . '%',
+                'chunk_count' => $s['chunk_count']
+            ];
+        }, $groupedSources))
+    ]
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

@@ -88,6 +88,19 @@ $userInitial = strtoupper(mb_substr($_SESSION['username'], 0, 1));
                 </div>
             </div>
 
+            <!-- RAG Knowledge Base Section -->
+            <div class="rag-section">
+                <div class="section-label" style="margin-top:16px;">Basis Pengetahuan (RAG)</div>
+                <button type="button" class="btn-rag-manage" id="btnOpenRagModal">
+                    <span class="rag-icon">📚</span>
+                    <div class="rag-btn-text">
+                        <span class="rag-title">Dokumen PDF</span>
+                        <span class="rag-subtitle" id="ragDocCount">0 dokumen aktif</span>
+                    </div>
+                    <span class="rag-badge">+ Kelola</span>
+                </button>
+            </div>
+
             <!-- Riwayat Chat -->
             <div class="history-section">
                 <div class="section-label" style="margin-top:18px;">Riwayat Chat</div>
@@ -145,6 +158,11 @@ $userInitial = strtoupper(mb_substr($_SESSION['username'], 0, 1));
             <!-- Chat Input Form -->
             <div class="chat-input-area">
                 <form id="chatForm" class="input-container">
+                    <button type="button" id="btnAttachPdf" class="btn-attach" title="Upload / Kelola PDF Referensi (RAG)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
+                        </svg>
+                    </button>
                     <textarea
                         id="messageInput"
                         class="chat-textarea"
@@ -159,10 +177,65 @@ $userInitial = strtoupper(mb_substr($_SESSION['username'], 0, 1));
                     </button>
                 </form>
                 <div class="input-hint">
-                    Tekan <strong>Enter</strong> untuk kirim &nbsp;·&nbsp; <strong>Shift + Enter</strong> untuk baris baru
+                    Tekan <strong>Enter</strong> untuk kirim &nbsp;·&nbsp; <strong>Shift + Enter</strong> untuk baris baru &nbsp;·&nbsp; <span id="hintRagStatus" class="hint-rag">📚 RAG Aktif</span>
                 </div>
             </div>
         </main>
+    </div>
+
+    <!-- Modal RAG Document Manager -->
+    <div class="rag-modal-overlay" id="ragModalOverlay">
+        <div class="rag-modal">
+            <div class="rag-modal-header">
+                <div class="rag-modal-title">
+                    <span class="rag-modal-icon">📚</span>
+                    <div>
+                        <h3>Basis Pengetahuan Dokumen (RAG)</h3>
+                        <p>Dokumen PDF akan di-embed oleh Gemini untuk dijadikan referensi pintar saat menjawab.</p>
+                    </div>
+                </div>
+                <button type="button" class="rag-modal-close" id="btnCloseRagModal">&times;</button>
+            </div>
+
+            <div class="rag-modal-body">
+                <!-- Mode Badge Selector -->
+                <div class="rag-target-mode">
+                    <label>Target Mode:</label>
+                    <span class="rag-mode-pill" id="ragModalCurrentMode">💪 Workout & Latihan</span>
+                </div>
+
+                <!-- Upload Drag & Drop Zone -->
+                <div class="rag-dropzone" id="ragDropzone">
+                    <input type="file" id="ragFileInput" accept=".pdf" style="display:none;">
+                    <div class="rag-drop-icon">📄</div>
+                    <div class="rag-drop-text">
+                        <strong>Klik untuk pilih file PDF</strong> atau tarik ke sini
+                    </div>
+                    <div class="rag-drop-hint">Format PDF (teks asli), maksimal 10 MB</div>
+                </div>
+
+                <!-- Upload Progress & Status -->
+                <div class="rag-progress-wrap" id="ragProgressWrap" style="display:none;">
+                    <div class="rag-progress-bar">
+                        <div class="rag-progress-fill" id="ragProgressFill"></div>
+                    </div>
+                    <div class="rag-progress-text" id="ragProgressText">Mempersiapkan dokumen...</div>
+                </div>
+
+                <!-- List of Uploaded Documents -->
+                <div class="rag-doc-list-header">
+                    <h4>Dokumen Referensi Terdaftar</h4>
+                    <span class="rag-doc-counter" id="ragDocCounter">0 file</span>
+                </div>
+                <div class="rag-doc-list" id="ragDocList">
+                    <div class="rag-doc-empty">Belum ada dokumen PDF terdaftar untuk mode ini.</div>
+                </div>
+            </div>
+
+            <div class="rag-modal-footer">
+                <button type="button" class="btn-secondary" id="btnCloseRagModalBtn">Tutup</button>
+            </div>
+        </div>
     </div>
 
     <!-- Toast Notifikasi Error -->

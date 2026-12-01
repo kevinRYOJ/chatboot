@@ -2,7 +2,7 @@
 
 > Aplikasi Chatbot Olahraga cerdas berbasis AI untuk panduan **Workout**, **Nutrisi Atlet**, dan **Informasi Dunia Olahraga**.  
 > Didukung oleh **Google Gemini API** dengan sistem **fallback model otomatis** — jika kuota satu model habis, chatbot langsung berpindah ke model cadangan tanpa error.  
-> Dilengkapi sistem **Login & Registrasi** serta **penyimpanan riwayat chat** menggunakan **MySQL**.
+> Dilengkapi sistem **RAG (Retrieval-Augmented Generation)** berbasis PDF, **Login & Registrasi**, serta **penyimpanan riwayat chat** menggunakan **MySQL**.
 
 ---
 
@@ -13,6 +13,7 @@
 - 🥗 **Mode Nutrisi & Diet** — Kalkulasi BMR & TDEE, meal plan lokal, dan strategi nutrisi atlet *(Persona: Ahli Gizi CSSD)*.
 - 🏅 **Mode Info Olahraga** — Analisis taktik, aturan resmi, sejarah kejuaraan *(Persona: Komentator & Analis Olahraga)*.
 - 🚫 **Pembatasan Topik** — Chatbot menolak pertanyaan di luar konteks olahraga/nutrisi secara otomatis.
+- 📚 **RAG (Retrieval-Augmented Generation)** — Upload dokumen PDF referensi (misal: modul fitness, panduan nutrisi, buku aturan olahraga). Chatbot mengekstrak teks, men-generate embedding via Gemini, dan secara otomatis mencari konteks paling relevan untuk menjawab dengan akurat disertai sitasi sumber dokumen!
 - 📋 **Riwayat Chat Persisten** — Semua percakapan tersimpan di database dan bisa dibuka kembali kapan saja.
 - 📊 **Pelacak Token Real-time** — Setiap balasan AI menampilkan jumlah Token Input & Output (berguna untuk eksperimen).
 - 🔄 **Fallback Model Otomatis** — Jika model Gemini utama kehabisan kuota, sistem otomatis pindah ke model cadangan.
@@ -25,32 +26,38 @@
 ```
 Browser (User)
     │
-    ├──[GET]──► login.php          ← Halaman Register / Login
+    ├──[GET]──► login.php                ← Halaman Register / Login
     │               │
-    │           api/auth.php       ← Proses autentikasi (register/login/logout)
+    │           api/auth.php             ← Proses autentikasi (register/login/logout)
     │               │
-    │           MySQL: users       ← Simpan data akun (username, email, bcrypt hash)
+    │           MySQL: users             ← Simpan data akun (username, email, bcrypt hash)
     │
-    └──[GET]──► index.php          ← Halaman utama chat (redirect ke login jika belum login)
+    └──[GET]──► index.php                ← Halaman utama chat (redirect ke login jika belum login)
                     │
-                    ├── assets/css/style.css   ← Tampilan dark mode
+                    ├── assets/css/style.css   ← Tampilan dark mode & modal RAG
                     ├── assets/css/auth.css    ← Tampilan login & history panel
-                    └── assets/js/app.js       ← Logika frontend (AJAX, markdown, history)
+                    └── assets/js/app.js       ← Logika frontend (AJAX, RAG drag-drop, sitasi, history)
                                 │
-                    ┌───────────┴────────────────────┐
-                    │                                │
-              [POST] api/chat.php            [GET/POST/DELETE]
-              Kirim pesan ke Gemini          api/sessions.php
-                    │                        Kelola sesi chat
-                    │                                │
-              config/prompts.php            MySQL: chat_sessions
-              System Prompt per mode        MySQL: chat_messages
-                    │
-              Google Gemini API
-              (dengan fallback model)
-                    │
-              Simpan balasan AI
-              ke chat_messages
+        ┌───────────────────────┼──────────────────────────────┐
+        │                       │                              │
+  [POST] api/chat.php    [GET/POST/DELETE]             [POST] api/rag_upload.php
+  Chat + RAG Retrieval   api/sessions.php              & api/rag_documents.php
+        │                Kelola sesi chat              Upload, list & hapus PDF
+        │                       │                              │
+        ├── config/prompts.php  MySQL: chat_sessions           ├── config/rag.php
+        │   (Prompt per mode)   MySQL: chat_messages           │   (Parse, Chunk, Embed)
+        │                                                      │
+        ├── config/rag.php                                     ├── config/extract_pdf.py
+        │   (Embed query &                                     │   (Ekstraksi teks PDF)
+        │    Cosine Similarity)                                │
+        │                                                      ▼
+        ▼                                              Gemini Embedding API
+  Google Gemini API                                    (gemini-embedding-001)
+  (generateContent + fallback)                                 │
+        │                                                      ▼
+        ▼                                              MySQL: rag_documents
+  Simpan balasan AI                                    MySQL: rag_chunks
+  ke chat_messages (+ return sitasi rag.sources)
 ```
 
 ### Alur Lengkap per Request Chat
@@ -73,17 +80,55 @@ app.js  ──[POST JSON]──►  api/chat.php
                                     Simpan pesan user
                                     ke chat_messages
                                                │
+                                    [RAG Retrieval - config/rag.php]
+                                    1. Embed pesan user (getEmbedding)
+                                    2. Ambil chunk mode aktif & status='ready'
+                                    3. Hitung Cosine Similarity di PHP
+                                    4. Filter score ≥ 0.55 & ambil Top-4
+                                    5. Sisipkan ke system prompt (jika ada)
+                                               │
                                     Kirim ke Gemini API
                                     (coba model 1 → 2 → 3 → dst)
                                                │
                                     Simpan balasan AI
                                     ke chat_messages
                                                │
-                              ◄──[JSON response]──
+                              ◄──[JSON response + rag.sources]──
                                                │
-                              app.js render pesan
+                              app.js render pesan & kotak sitasi RAG
                               + refresh sidebar history
 ```
+
+---
+
+## 🧠 Arsitektur & Tipe RAG (Retrieval-Augmented Generation)
+
+Sistem ini mengimplementasikan **RAG berbasis PDF** untuk memastikan jawaban AI merujuk pada dokumen terverifikasi per mode (`workout`, `nutrisi`, `info`) lengkap dengan sitasi file dan skor relevansinya.
+
+### Klasifikasi Tipe RAG
+Secara arsitektur, RAG pada proyek ini termasuk kategori **Naive RAG (*Single-Stage Dense Retrieval*)** dengan **Light Guardrails (*Enhanced Naive RAG*)**:
+- **Alasan masuk *Naive RAG*:** Menggunakan pipeline linear klasik (*Index → Retrieve → Generate*), pencarian vektor tunggal (*dense-only cosine similarity* tanpa *BM25/keyword hybrid search*), belum memakai *query rewriting/HyDE* maupun *cross-encoder reranking*, serta menghitung kemiripan secara *in-memory brute-force* di PHP atas vektor JSON dari MySQL (tanpa Vector Database eksternal).
+- **Guardrails yang sudah diterapkan:**
+  - *Boundary-aware chunking* (memotong di batas paragraf/kalimat terdekat) dengan *overlap*.
+  - *Metadata filtering* per `mode` (`workout`, `nutrisi`, `info`) dan `status = 'ready'`.
+  - *Similarity threshold* (`0.55`) agar konteks tidak relevan tidak masuk ke prompt.
+  - *Graceful fallback* (chat tetap berjalan normal meski belum ada dokumen/RAG gagal) + *Source Attribution* di UI.
+
+### Pipeline RAG dalam 2 Tahap
+
+1. **Tahap Ingestion / Indexing (`api/rag_upload.php`):**
+   - **Validasi:** Cek MIME `application/pdf` dan ukuran maksimal **10 MB**, lalu simpan fisik ke `uploads/rag/` dengan status `'processing'`.
+   - **Ekstraksi PDF (`parsePdf`):** Memanggil skrip Python `config/extract_pdf.py` secara berurutan (`pypdfium2` → `pdfplumber` → `pypdf` → `pdfminer`) dengan fallback dekompresi stream `zlib` PHP.
+   - **Chunking (`chunkText`):** Memecah teks menjadi potongan **1.000 karakter** dengan **overlap 150 karakter**, mengutamakan batas paragraf/kalimat, maksimal **150 chunk** per PDF.
+   - **Batch Embedding (`getEmbeddings`):** Mengirim batch **50 chunk/request** ke `gemini-embedding-001:batchEmbedContents` (fallback ke `getEmbedding` satuan), lalu menyimpannya secara transaksional ke tabel `rag_chunks` dan mengubah status dokumen menjadi `'ready'`.
+
+2. **Tahap Retrieval & Generation (`api/chat.php`):**
+   - **Query Embedding:** Pertanyaan user diubah ke vektor menggunakan `getEmbedding()`.
+   - **Retrieval (`retrieveChunks`):** Mengambil chunk dari MySQL sesuai `mode` aktif, menghitung `cosineSimilarity()` di PHP, menyaring skor **≥ 0.55**, dan mengambil **Top-4** chunk terbaik.
+   - **Context Augmentation (`buildRagContext`):** Menyisipkan isi chunk, nama file, dan persentase skor ke akhir `system_instruction` (`config/prompts.php`).
+   - **Generation & Sitasi:** Mengirim prompt + maks **10 riwayat chat terakhir** ke Gemini API (`generateContent`) dan mengembalikan metadata `rag.sources` untuk ditampilkan sebagai kotak sitasi di antarmuka chat.
+
+> 📄 Dokumentasi arsitektur & perbandingan tipe RAG selengkapnya (termasuk diagram Mermaid dan outline presentasi) tersedia di [`docs/RAG_ARCHITECTURE.md`](docs/RAG_ARCHITECTURE.md).
 
 ---
 
@@ -100,26 +145,35 @@ chatboot/
 │
 ├── api/
 │   ├── auth.php              # Endpoint: register, login, logout, cek sesi
-│   ├── chat.php              # Endpoint: kirim pesan ke Gemini + simpan ke DB
+│   ├── chat.php              # Endpoint: kirim pesan ke Gemini + simpan ke DB + RAG retrieval
+│   ├── rag_upload.php        # Endpoint: upload & proses embedding PDF untuk RAG
+│   ├── rag_documents.php     # Endpoint: list & hapus dokumen PDF RAG
 │   └── sessions.php          # Endpoint: list sesi, buka sesi lama, hapus sesi
 │
 ├── config/
 │   ├── config.php            # Loader .env & konfigurasi umum aplikasi
 │   ├── database.php          # Koneksi PDO ke MySQL
-│   └── prompts.php           # System Prompt per mode + aturan pembatasan topik
+│   ├── extract_pdf.py        # Helper Python ekstraksi PDF (pypdfium2/pdfplumber/pypdf/pdfminer)
+│   ├── prompts.php           # System Prompt per mode + aturan pembatasan topik
+│   └── rag.php               # Helper fungsi inti RAG: parse PDF, chunking, embedding, cosine similarity
 │
 ├── assets/
 │   ├── css/
-│   │   ├── style.css         # Desain dark mode modern & responsif
+│   │   ├── style.css         # Desain dark mode modern, responsif & styling modal RAG
 │   │   └── auth.css          # Styling halaman login & history panel sidebar
 │   └── js/
-│       └── app.js            # Logika frontend: AJAX, history, markdown, logout
+│       └── app.js            # Logika frontend: AJAX, RAG modal, drag-drop PDF, markdown, sitasi sumber
 │
 ├── database/
-│   └── schema.sql            # Skema tabel MySQL (users, chat_sessions, chat_messages)
+│   ├── schema.sql            # Skema MySQL (users, sessions, messages, rag_documents, rag_chunks)
+│   └── migrate.php           # Skrip CLI migrasi database otomatis
 │
 ├── docs/
-│   └── GITHUB_ISSUES.md      # Daftar task milestone proyek
+│   ├── GITHUB_ISSUES.md      # Daftar task milestone proyek
+│   └── RAG_ARCHITECTURE.md   # Dokumentasi teknis arsitektur, tipe & pipeline RAG
+│
+├── uploads/
+│   └── rag/                  # Penyimpanan fisik file PDF yang di-upload untuk RAG
 │
 └── experiments/              # Dokumentasi eksperimen prompt engineering
     ├── TEMPLATE_EKSPERIMEN.md
@@ -134,7 +188,7 @@ chatboot/
 
 ## 🗄️ Struktur Database
 
-Terdiri dari **3 tabel** di database `sportchatbot`:
+Terdiri dari **5 tabel** di database `sportchatbot` (3 tabel inti chat + 2 tabel RAG):
 
 ```sql
 users                          chat_sessions                chat_messages
@@ -148,6 +202,19 @@ last_login                     created_at                   prompt_tokens
                                updated_at                   completion_tokens
                                                             total_tokens
                                                             created_at
+
+rag_documents                  rag_chunks
+─────────────────────          ──────────────────────────
+id           (PK)              id           (PK)
+user_id  ──► users.id          document_id ──► rag_documents.id (CASCADE)
+mode         workout/          mode         workout/nutrisi/info
+             nutrisi/info      chunk_index  urutan chunk
+filename     nama PDF asli     content      MEDIUMTEXT (teks chunk)
+file_path    path di server    embedding    MEDIUMTEXT (JSON array float)
+total_chunks jumlah chunk      created_at
+status       processing/
+             ready/error
+created_at
 ```
 
 ---
@@ -160,6 +227,7 @@ Pastikan sudah terinstall:
 - **PHP 8.0+** dengan ekstensi `curl` dan `pdo_mysql` aktif
 - **MySQL / MariaDB** (via XAMPP atau Laragon)
 - **Web server** Apache (via XAMPP / Laragon) atau PHP built-in server
+- **Python 3** *(opsional, direkomendasikan untuk fitur RAG PDF)* dengan salah satu library PDF (`pypdfium2`, `pdfplumber`, `pypdf`, atau `pdfminer.six`); jika tidak tersedia, aplikasi tetap memiliki *fallback* parser PHP bawaan.
 
 Cek versi PHP:
 ```bash
@@ -198,7 +266,7 @@ cd chatboot
 4. **Copy-paste** seluruh isi file `database/schema.sql` ke dalam kotak SQL
 5. Klik tombol **Go**
 
-> ✅ Database `sportchatbot` beserta ketiga tabelnya akan otomatis terbuat — tidak perlu buat database manual terlebih dahulu karena script sudah include `CREATE DATABASE IF NOT EXISTS`.
+> ✅ Database `sportchatbot` beserta kelima tabelnya akan otomatis terbuat — tidak perlu buat database manual terlebih dahulu karena script sudah include `CREATE DATABASE IF NOT EXISTS`.
 
 ---
 

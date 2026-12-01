@@ -664,3 +664,482 @@ body {
         display: block;
     }
 }
+
+
+/* ========================================================
+   RAG (Retrieval-Augmented Generation) Styles
+   ======================================================== */
+
+/* Sidebar RAG Section */
+.rag-section {
+    margin-bottom: 6px;
+}
+
+.btn-rag-manage {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: left;
+}
+
+.btn-rag-manage:hover {
+    border-color: var(--accent-blue);
+    box-shadow: 0 4px 15px rgba(56, 189, 248, 0.15);
+    transform: translateY(-1px);
+}
+
+.rag-icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.rag-btn-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rag-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.rag-subtitle {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rag-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: var(--radius-full);
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent-blue);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+/* Attachment button inside input form */
+.btn-attach {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 6px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    height: 38px;
+    width: 38px;
+}
+
+.btn-attach:hover {
+    color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.hint-rag {
+    color: var(--accent-emerald-light);
+    font-weight: 500;
+}
+
+/* RAG Reference Citation in Assistant Bubble */
+.rag-citation-box {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.rag-citation-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: var(--accent-blue);
+    margin-bottom: 4px;
+}
+
+.rag-citation-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    border-radius: var(--radius-full);
+    padding: 2px 8px;
+    margin: 2px 4px 2px 0;
+    font-size: 0.72rem;
+    color: var(--text-primary);
+}
+
+.rag-citation-item .badge-score {
+    color: var(--accent-emerald-light);
+    font-weight: 600;
+}
+
+/* Modal RAG Document Manager */
+.rag-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.rag-modal-overlay.open {
+    display: flex;
+    animation: fadeInModal 0.2s ease-out;
+}
+
+@keyframes fadeInModal {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.rag-modal {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    width: 100%;
+    max-width: 580px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
+.rag-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.rag-modal-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.rag-modal-icon {
+    font-size: 1.6rem;
+    background: rgba(56, 189, 248, 0.12);
+    padding: 8px;
+    border-radius: var(--radius-md);
+}
+
+.rag-modal-title h3 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.rag-modal-title p {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-top: 2px;
+    line-height: 1.4;
+}
+
+.rag-modal-close {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.5rem;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    transition: color 0.15s;
+}
+
+.rag-modal-close:hover {
+    color: var(--text-primary);
+}
+
+.rag-modal-body {
+    padding: 20px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.rag-target-mode {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.rag-mode-pill {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: var(--accent-emerald-light);
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* Dropzone */
+.rag-dropzone {
+    border: 2px dashed rgba(56, 189, 248, 0.4);
+    background: rgba(56, 189, 248, 0.04);
+    border-radius: var(--radius-md);
+    padding: 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.rag-dropzone:hover, .rag-dropzone.dragover {
+    border-color: var(--accent-blue);
+    background: rgba(56, 189, 248, 0.09);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+}
+
+.rag-drop-icon {
+    font-size: 2rem;
+    margin-bottom: 6px;
+}
+
+.rag-drop-text {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.rag-drop-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+/* Progress Bar */
+.rag-progress-wrap {
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+}
+
+.rag-progress-bar {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-surface);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    margin-bottom: 6px;
+}
+
+.rag-progress-fill {
+    height: 100%;
+    width: 40%;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-emerald));
+    border-radius: var(--radius-full);
+    transition: width 0.3s ease;
+}
+
+.rag-progress-text {
+    font-size: 0.78rem;
+    color: var(--accent-blue);
+    text-align: center;
+}
+
+/* Document List */
+.rag-doc-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+}
+
+.rag-doc-list-header h4 {
+    font-size: 0.88rem;
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.rag-doc-counter {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.rag-doc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.rag-doc-empty {
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.4);
+    border-radius: var(--radius-sm);
+}
+
+.rag-doc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    transition: all 0.15s ease;
+}
+
+.rag-doc-item:hover {
+    border-color: rgba(56, 189, 248, 0.3);
+}
+
+.rag-doc-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.rag-doc-file-icon {
+    font-size: 1.2rem;
+}
+
+.rag-doc-details {
+    min-width: 0;
+    flex: 1;
+}
+
+.rag-doc-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rag-doc-meta {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    display: flex;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.rag-doc-del-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    transition: all 0.15s;
+}
+
+.rag-doc-del-btn:hover {
+    color: var(--accent-red);
+    background: rgba(239, 68, 68, 0.15);
+}
+
+.rag-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 14px 22px;
+    border-top: 1px solid var(--border-color);
+    background: rgba(11, 17, 32, 0.6);
+}
+
+.btn-secondary {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 8px 18px;
+    border-radius: var(--radius-md);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-secondary:hover {
+    background: var(--bg-surface-hover);
+}
+
+
+/* ========================================================
+   Enhanced Markdown Table & Element Styling
+   ======================================================== */
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    margin: 12px 0;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+}
+
+.bubble table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+    margin: 0 !important;
+}
+
+.bubble th, .bubble td {
+    border: 1px solid var(--border-color) !important;
+    padding: 10px 14px !important;
+    text-align: left;
+    vertical-align: top !important;
+    line-height: 1.6 !important;
+}
+
+.bubble th {
+    background-color: rgba(15, 23, 42, 0.75) !important;
+    color: var(--accent-emerald-light) !important;
+    font-weight: 600;
+}
+
+.bubble blockquote {
+    border-left: 3px solid var(--accent-blue);
+    padding-left: 12px;
+    margin: 10px 0;
+    color: var(--text-secondary);
+    font-style: italic;
+}
+
+.bubble hr {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 14px 0;
+}
